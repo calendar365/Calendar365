@@ -701,11 +701,27 @@ function buildText(f){f=f||{};const A=f.range?f.range[0]:"0000",B=f.range?f.rang
 function buildJson(){return JSON.stringify({app:"나를 다시하는 365 일력",version:1,exportedAt:new Date().toISOString(),memos:clean(memos),diary:clean(diary),
   plans:Object.fromEntries(Object.entries(plans).filter(([k,p])=>p&&MONPG[k]!==undefined&&!planEmpty(p)))},null,2)}
 function showOut(t){const o=$("exOut");o.hidden=false;o.value=t}
+async function saveBlob(name,text,kind){
+  const mime=kind==="json"?"application/json":"text/plain";
+  const blob=new Blob([text],{type:mime+";charset=utf-8"});
+  try{
+    const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    if(ios&&navigator.canShare&&navigator.share){
+      const f=new File([blob],name,{type:mime});
+      if(navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return"ok"}catch(e){return e&&e.name==="AbortError"?"cancel":"fail"}}}
+    const u=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=u;a.download=name;a.rel="noopener";a.style.display="none";document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},5000);return"ok"
+  }catch(e){return"fail"}}
 async function doExport(kind){const msg=$("exMsg");msg.textContent="내용을 모으는 중…";
   try{await loadAll()}catch(e){}
   const text=kind==="txt"?buildText():buildJson();
   let dl=null;try{dl=window.claude?await claude.use("downloads"):null}catch(e){}
-  if(!dl){showOut(text);msg.textContent="이 화면에서는 파일 저장을 쓸 수 없어요. 아래 내용을 복사해서 보관해 주세요.";return}
+  if(!dl){const r=await saveBlob("ilryeok-"+key(new Date()).replace(/-/g,"")+"."+kind,text,kind);
+    if(r==="ok")msg.textContent="파일로 저장했어요. 휴대폰의 ‘다운로드’ 폴더(또는 공유 창에서 고른 위치)를 확인해 주세요.";
+    else if(r==="cancel")msg.textContent="저장을 취소했어요.";
+    else{showOut(text);msg.textContent="파일로 저장하지 못했어요. 아래 내용을 복사해서 보관해 주세요."}
+    return}
   try{await dl.save({filename:"ilryeok-"+key(new Date()).replace(/-/g,"")+"."+kind,data:text});msg.textContent="저장했어요."}
   catch(e){if(e&&e.code==="declined")msg.textContent="저장을 취소했어요.";else{showOut(text);msg.textContent="파일로 저장하지 못했어요. 아래 내용을 복사해 주세요."}}}
 $("exT").onclick=()=>doExport("txt");$("exJ").onclick=()=>doExport("json");
